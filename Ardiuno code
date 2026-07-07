@@ -1,0 +1,177 @@
+#include <WiFi.h>
+#include "ThingSpeak.h"
+#include "DHT.h"
+
+// ---------------- WIFI ----------------
+const char* ssid = "Infinix GT 10 pro";
+const char* password = "";
+
+// ------------ THINGSPEAK -------------
+unsigned long channelID = 3378437;
+const char* writeAPIKey = "J2YLHFXJ1MLIJ8GK";
+
+// ------------- PIN SETUP -------------
+#define PIR_PIN        13
+#define TRIG_PIN       14
+#define ECHO_PIN       15
+#define DHTPIN         12
+#define BUTTON_PIN     16
+#define ALERT_LED      4
+
+#define DHTTYPE DHT11
+
+WiFiClient client;
+DHT dht(DHTPIN, DHTTYPE);
+
+// ----------- VARIABLES ---------------
+long duration;
+int distance;
+int crowdLevel;
+int motionDetected;
+
+void setup()
+{
+  Serial.begin(115200);
+
+  // Pin Modes
+  pinMode(PIR_PIN, INPUT);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(ALERT_LED, OUTPUT);
+
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  digitalWrite(ALERT_LED, LOW);
+
+  // Start DHT
+  dht.begin();
+
+  // Connect WiFi
+  WiFi.begin(ssid, password);
+
+  Serial.print("Connecting to WiFi");
+
+  while (WiFi.status() != WL_CONNECTED)
+  {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi Connected");
+
+  // Start ThingSpeak
+  ThingSpeak.begin(client);
+}
+
+void loop()
+{
+
+  // ---------- PIR SENSOR ----------
+  motionDetected = digitalRead(PIR_PIN);
+
+  // ---------- ULTRASONIC ----------
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(TRIG_PIN, LOW);
+
+  duration = pulseIn(ECHO_PIN, HIGH);
+
+  distance = duration * 0.034 / 2;
+
+  // ---------- DHT11 ----------
+  float temperature = dht.readTemperature();
+
+  // ----- CROWD COUNT SIMULATION -----
+  // Replace with camera AI logic later
+  int crowdCount = random(10, 60);
+
+  // ---------- CROWD LEVEL ----------
+  if(crowdCount < 20)
+  {
+    crowdLevel = 1;
+
+    // SAFE
+    digitalWrite(ALERT_LED, LOW);
+
+    Serial.println("SAFE");
+  }
+
+  else if(crowdCount >= 20 && crowdCount < 40)
+  {
+    crowdLevel = 2;
+
+    // WARNING
+    digitalWrite(ALERT_LED, HIGH);
+
+    Serial.println("WARNING");
+  }
+
+  else
+  {
+    crowdLevel = 3;
+
+    // DANGER
+    digitalWrite(ALERT_LED, HIGH);
+
+    Serial.println("DANGER");
+  }
+
+  // ---------- PUSH BUTTON ----------
+  // Press button to turn OFF alert LED
+
+  if(digitalRead(BUTTON_PIN) == LOW)
+  {
+    digitalWrite(ALERT_LED, LOW);
+
+    Serial.println("Alert Reset by Button");
+  }
+
+  // ---------- SERIAL MONITOR ----------
+  Serial.println("------------------------");
+
+  Serial.print("Motion: ");
+  Serial.println(motionDetected);
+
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
+
+  Serial.print("Temperature: ");
+  Serial.print(temperature);
+  Serial.println(" C");
+
+  Serial.print("Crowd Count: ");
+  Serial.println(crowdCount);
+
+  Serial.print("Crowd Level: ");
+  Serial.println(crowdLevel);
+
+  // ---------- THINGSPEAK ----------
+  ThingSpeak.setField(1, crowdCount);
+  ThingSpeak.setField(2, crowdLevel);
+  ThingSpeak.setField(3, temperature);
+  ThingSpeak.setField(4, distance);
+
+  int x = ThingSpeak.writeFields(channelID, writeAPIKey);
+
+  if(x == 200)
+  {
+    Serial.println("Data uploaded to ThingSpeak");
+  }
+
+  else
+  {
+    Serial.println("ThingSpeak Upload Error");
+  }
+
+  Serial.println("------------------------");
+
+  // ThingSpeak free version delay
+  delay(15000);
+}
